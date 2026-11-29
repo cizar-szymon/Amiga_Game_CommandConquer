@@ -1,4 +1,4 @@
-COMMAND & CONQUER: RED ALERT for the Amiga (Warp cards)                 release 0.4
+COMMAND & CONQUER: RED ALERT for the Amiga (Warp cards)                 release 0.5
 ==========================================================================
 
 Port of the GPL engine "Vanilla Conquer" (the open-source game of Electronic
@@ -19,7 +19,7 @@ REQUIREMENTS
   Genesis).
 
 INSTALLATION
-  UnZip RedAlert-0.4.zip -d Work:Games
+  UnZip RedAlert-0.5.zip -d Work:Games
   Put the game files into RedAlert/data (the freeware data from Electronic Arts,
   NOT included):
     The files of Command & Conquer: Red Alert (the freeware data released by Electronic Arts,
@@ -30,19 +30,29 @@ INSTALLATION
   Start RedAlert from its icon or from a Shell.
 
 THE GAME
-  Allied and Soviet campaigns, 640x400 screen with 256 colours, played with the mouse as on the PC.
+  Allied and Soviet campaigns, 640x480 screen with a taller map (or 640x400),
+  256 colours, played with the mouse as on the PC.
   The sidebar is opened by the "Sidebar" tab at the top right.
   Movies are played with sound (when the data contain the movies).
   Saved games and settings: the drawer "user" in the game's drawer.
   Ctrl-C closes the game.
 
-SETTINGS (Tool Types of the icon, remove the brackets to switch on)
+SETTINGS (Tool Types of the icon; an entry in brackets is off - remove the
+brackets to switch it on)
+  RESOLUTION=640x480MAP  screen 640x480 with a taller map in a mission (more of
+                       the battlefield); menus, movies, briefings and scores
+                       640x400 in the middle. This is the default (no
+                       RESOLUTION entry).
+  RESOLUTION=640x480   screen 640x480: the whole 640x400 game picture in the
+                       middle, black bars above and below
+  RESOLUTION=640x400   screen 640x400 with a map of that height (as the original)
   SOUND=PAULA          sound through the Amiga's own audio chip (default)
   SOUND=AHI            sound through AHI (on a Warp card through HDMI)
   SOUND=OFF            no sound
   MOVIES=OFF           movies are skipped
   REPORTSERVER=host:port   server of the bug reports (default: the game server)
   The sound of the movies takes the same way as the sound of the game.
+  From the Shell the same settings as arguments, e.g. RedAlert RESOLUTION=640x400
 
 BUG REPORTS (F10)
   The F10 key during the game writes the state of the game (in the drawer

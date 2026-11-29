@@ -34,9 +34,10 @@ grep -a -q "\$VER: $N $V " $BIN || { echo "$BIN is not $N $V (CNC_PORT_VERSION i
 rm -rf "$R/$N"
 mkdir -p "$R/$N/data" "$R/$N/user" "$R/$N/doc"
 cp $BIN "$R/$N/$N"
-# Tool Types in brackets are off, as hints
+# Tool Types in brackets are off, as hints (640x480MAP is the default of the program, so an icon of an older release
+# behaves the same)
 python $T/make_icon.py "$R/$N/$N.info" --frame $T/icon/$ICON --crop $CROP \
-  --tooltypes "(SOUND=AHI)" "(SOUND=OFF)" "(MOVIES=OFF)" "(REPORTSERVER=83.12.152.135:6810)" >/dev/null 2>&1
+  --tooltypes "(RESOLUTION=640x480MAP)" "(RESOLUTION=640x480)" "(RESOLUTION=640x400)" "(SOUND=AHI)" "(SOUND=OFF)" "(MOVIES=OFF)" "(REPORTSERVER=83.12.152.135:6810)" >/dev/null 2>&1
 cp $T/icon/warp-drawer.info "$R/$N.info"
 cp "$D/${N}.txt" "$D/${N}_en.txt" "$D/${N}_release.txt" "$D/${N}_release_en.txt" "$R/$N/doc/"
 cp "$D/${N}_Install.txt" "$R/$N/doc/Install.txt"

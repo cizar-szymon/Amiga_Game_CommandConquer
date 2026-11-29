@@ -9,12 +9,14 @@ the GPL engine of Tiberian Dawn and Red Alert.
 Tested on: A1200 + Warp 1260 Extreme and A4000 + Warp 7060 (68060), AmigaOS 3.2.
 
 ## What it has
-- **Tiberian Dawn** (GDI and Nod campaigns) and **Red Alert** (Allied and Soviet campaigns), 640x400 with
-  256 colours, mouse control
+- **Tiberian Dawn** (GDI and Nod campaigns) and **Red Alert** (Allied and Soviet campaigns), 640x480 with
+  a taller map by default (menus and movies 640x400 in the middle), or 640x480 with the 640x400 picture in the
+  middle (`RESOLUTION=640x480`), or 640x400 as the original (`RESOLUTION=640x400`); 256 colours, mouse control
 - the game movies, with sound
 - own AmigaOS back end (no SDL): Picasso96 screen, `ReadEClock` timing, sound and music through the
   Amiga's own audio chip (Paula, default) or AHI
-- starts from the icon (Tool Types `SOUND=PAULA|AHI|OFF`, `MOVIES=OFF`) or from a Shell, Ctrl-C closes it
+- starts from the icon (Tool Types `RESOLUTION=640x480MAP|640x480|640x400`, `SOUND=PAULA|AHI|OFF`, `MOVIES=OFF`)
+  or from a Shell with the same settings as arguments, Ctrl-C closes it
 - bug reports with the F10 key: a window in the style of the game's menus sends the report (e-mail, description,
   state of the game, picture of the screen) to the game server (needs a TCP/IP stack)
 - not yet: multiplayer
@@ -23,8 +25,8 @@ Tested on: A1200 + Warp 1260 Extreme and A4000 + Warp 7060 (68060), AmigaOS 3.2.
 Each game is its own package: the ZIP of Tiberian Dawn is in `releases/amiga`, the ZIP of Red Alert is in
 `releases/amiga` of the branch `release-ra`:
 
-    UnZip TiberianDawn-0.3.zip -d Work:Games
-    UnZip RedAlert-0.3.zip -d Work:Games
+    UnZip TiberianDawn-0.5.zip -d Work:Games
+    UnZip RedAlert-0.5.zip -d Work:Games
 
 The game data is **not included** (the freeware releases by Electronic Arts): see `data/ReadMe.txt` of
 each package. Tiberian Dawn: the `*.MIX` files of Command & Conquer (Gold). Red Alert: `MAIN.MIX` and

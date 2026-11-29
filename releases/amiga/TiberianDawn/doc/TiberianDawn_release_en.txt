@@ -5,6 +5,17 @@ How to report a bug: the F10 key in the game (report window, needs a TCP/IP
 stack) or give the release number (Shell: Version TiberianDawn), your Amiga and card,
 and what you were doing.
 
+0.5  (29.11.2026)
+  - The game opens a 640x480 screen with a taller map in a mission by default
+    (more of the battlefield); menus, movies, briefings and scores are 640x400
+    in the middle of the screen.
+  - The RESOLUTION setting (Tool Type of the icon or Shell argument):
+    640x400 - a 640x400 screen as in the original; 640x480 - the whole 640x400
+    picture in the middle of a 640x480 screen; 640x480MAP - the default screen
+    with the taller map.
+  - All settings of the icon can also be given as Shell arguments.
+  - A normal game writes nothing to RAM: while it is played.
+
 0.4  (24.11.2026)
   - The bug report window (F10): one box for the description; long text
     goes to the next line by itself. Enter in the box sends the report,

@@ -25,9 +25,11 @@ GAMES = {
                     '  TEMPERAT.MIX WINTER.MIX DESERT.MIX TRANSIT.MIX LOCAL.MIX CCLOCAL.MIX DESEICNH.MIX\n'
                     '  TEMPICNH.MIX WINTICNH.MIX\n'
                     'With MOVIES.MIX the game plays its movies (without it the game runs without movies).'),
-        'pl_game': ('Kampanie GDI i Nod, ekran 640x400, 256 kolorow, gra sie mysza jak na PC.\n'
+        'pl_game': ('Kampanie GDI i Nod, ekran 640x480 z wyzsza mapa (albo 640x400),\n'
+                    '  256 kolorow, gra sie mysza jak na PC.\n'
                     '  Panel boczny otwiera zakladka "Sidebar" w prawym gornym rogu.'),
-        'en_game': ('GDI and Nod campaigns, 640x400 screen with 256 colours, played with the mouse as on the PC.\n'
+        'en_game': ('GDI and Nod campaigns, 640x480 screen with a taller map (or 640x400),\n'
+                    '  256 colours, played with the mouse as on the PC.\n'
                     '  The sidebar is opened by the "Sidebar" tab at the top right.'),
         'log_tag': 'cnc',
         'tag': 'CnCTD',
@@ -46,9 +48,11 @@ GAMES = {
                     '  MAIN.MIX      (from the main folder of the disc)\n'
                     '  REDALERT.MIX  (from the INSTALL folder of the disc)\n'
                     'MAIN.MIX contains the movies too.'),
-        'pl_game': ('Kampanie Aliantow i Sowietow, ekran 640x400, 256 kolorow, gra sie mysza jak na PC.\n'
+        'pl_game': ('Kampanie Aliantow i Sowietow, ekran 640x480 z wyzsza mapa (albo 640x400),\n'
+                    '  256 kolorow, gra sie mysza jak na PC.\n'
                     '  Panel boczny otwiera zakladka "Sidebar" w prawym gornym rogu.'),
-        'en_game': ('Allied and Soviet campaigns, 640x400 screen with 256 colours, played with the mouse as on the PC.\n'
+        'en_game': ('Allied and Soviet campaigns, 640x480 screen with a taller map (or 640x400),\n'
+                    '  256 colours, played with the mouse as on the PC.\n'
                     '  The sidebar is opened by the "Sidebar" tab at the top right.'),
         'log_tag': 'cnc',
         'tag': 'CnCRA',
@@ -87,13 +91,21 @@ GRA
   Zapisy gry i ustawienia: szuflada "user" w szufladzie gry.
   Ctrl-C zamyka gre.
 
-USTAWIENIA (Tool Types ikony, usun nawiasy, zeby wlaczyc)
+USTAWIENIA (Tool Types ikony; wpis w nawiasach jest wylaczony - usun nawiasy,
+zeby go wlaczyc)
+  RESOLUTION=640x480MAP  ekran 640x480 z wyzsza mapa w misji (widac wiecej pola
+                       bitwy); menu, filmy, odprawy i wyniki 640x400 na srodku.
+                       Tak gra dziala domyslnie (bez wpisu RESOLUTION).
+  RESOLUTION=640x480   ekran 640x480: caly obraz gry 640x400 na srodku, czarne
+                       pasy u gory i u dolu
+  RESOLUTION=640x400   ekran 640x400 z mapa tej wysokosci (jak w oryginale)
   SOUND=PAULA          dzwiek przez wlasny uklad audio Amigi (domyslnie)
   SOUND=AHI            dzwiek przez AHI (na karcie Warp przez HDMI)
   SOUND=OFF            bez dzwieku
   MOVIES=OFF           filmy pomijane
   REPORTSERVER=host:port   serwer zgloszen bledow (domyslnie serwer gier)
   Dzwiek filmow idzie ta sama droga co dzwiek gry.
+  Z Shella te same ustawienia jako argumenty, np. {dir} RESOLUTION=640x400
 
 ZGLASZANIE BLEDOW (F10)
   Klawisz F10 w trakcie gry zapisuje stan gry (w szufladzie "user", w osobnej
@@ -144,13 +156,22 @@ THE GAME
   Saved games and settings: the drawer "user" in the game's drawer.
   Ctrl-C closes the game.
 
-SETTINGS (Tool Types of the icon, remove the brackets to switch on)
+SETTINGS (Tool Types of the icon; an entry in brackets is off - remove the
+brackets to switch it on)
+  RESOLUTION=640x480MAP  screen 640x480 with a taller map in a mission (more of
+                       the battlefield); menus, movies, briefings and scores
+                       640x400 in the middle. This is the default (no
+                       RESOLUTION entry).
+  RESOLUTION=640x480   screen 640x480: the whole 640x400 game picture in the
+                       middle, black bars above and below
+  RESOLUTION=640x400   screen 640x400 with a map of that height (as the original)
   SOUND=PAULA          sound through the Amiga's own audio chip (default)
   SOUND=AHI            sound through AHI (on a Warp card through HDMI)
   SOUND=OFF            no sound
   MOVIES=OFF           movies are skipped
   REPORTSERVER=host:port   server of the bug reports (default: the game server)
   The sound of the movies takes the same way as the sound of the game.
+  From the Shell the same settings as arguments, e.g. {dir} RESOLUTION=640x400
 
 BUG REPORTS (F10)
   The F10 key during the game writes the state of the game (in the drawer
@@ -177,7 +198,16 @@ REL_PL = '''{title} na Amige - historia wydan
 Jak zglosic blad: klawisz F10 w grze (okno zgloszenia, wymaga stosu TCP/IP) albo
 numer wydania (Shell: Version {dir}), opis Amigi i karty oraz co sie robilo.
 
-{v}  (24.11.2026)
+{v}  (29.11.2026)
+  - Gra otwiera domyslnie ekran 640x480 z wyzsza mapa w misji (widac wiecej
+    pola bitwy); menu, filmy, odprawy i wyniki sa 640x400 na srodku ekranu.
+  - Ustawienie RESOLUTION (Tool Type ikony albo argument w Shellu):
+    640x400 - ekran 640x400 jak w oryginale; 640x480 - caly obraz 640x400 na
+    srodku ekranu 640x480; 640x480MAP - domyslny ekran z wyzsza mapa.
+  - Wszystkie ustawienia z ikony mozna podac takze jako argumenty w Shellu.
+  - W zwyklej grze nic nie jest zapisywane do RAM: w trakcie rozgrywki.
+
+0.4  (24.11.2026)
   - Okno zgloszenia bledu (F10): jedno pole na opis problemu; dlugi tekst
     przechodzi sam do nastepnej linii. Enter w polu opisu wysyla zgloszenie,
     Esc je anuluje. Okno otwiera sie od razu; stan gry jest zapisywany po
@@ -207,7 +237,18 @@ How to report a bug: the F10 key in the game (report window, needs a TCP/IP
 stack) or give the release number (Shell: Version {dir}), your Amiga and card,
 and what you were doing.
 
-{v}  (24.11.2026)
+{v}  (29.11.2026)
+  - The game opens a 640x480 screen with a taller map in a mission by default
+    (more of the battlefield); menus, movies, briefings and scores are 640x400
+    in the middle of the screen.
+  - The RESOLUTION setting (Tool Type of the icon or Shell argument):
+    640x400 - a 640x400 screen as in the original; 640x480 - the whole 640x400
+    picture in the middle of a 640x480 screen; 640x480MAP - the default screen
+    with the taller map.
+  - All settings of the icon can also be given as Shell arguments.
+  - A normal game writes nothing to RAM: while it is played.
+
+0.4  (24.11.2026)
   - The bug report window (F10): one box for the description; long text
     goes to the next line by itself. Enter in the box sends the report,
     Esc cancels it. The window opens at once; the state of the game is

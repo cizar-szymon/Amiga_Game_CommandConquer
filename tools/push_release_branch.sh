@@ -24,7 +24,7 @@ printf '# release files are byte for byte what is in the ZIP\nreleases/** -text\
 cp docs/release/amiga/COPYING "$TMP/COPYING" 2>/dev/null || true
 printf 'Red Alert for the Amiga: the release (releases/amiga) of this branch is taken by WARP HUB. Sources and notes: main branch.\n' > "$TMP/README.md"
 git -C "$TMP" add -A
-git -C "$TMP" commit -q -m "Red Alert release $V" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_017g4PoTADs6Z5A5aMeTycB9"
+git -C "$TMP" commit -q -m "Red Alert release $V" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01J7U35RbTdZNA7mgQWn2C5k"
 git worktree remove --force "$TMP"
 git log --oneline -1 "$BR"

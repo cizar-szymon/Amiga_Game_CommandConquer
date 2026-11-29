@@ -1,0 +1,945 @@
+From 3d744d7e7d6a42506613ccd38dd1046e81d2e0f2 Mon Sep 17 00:00:00 2001
+From: cizar-szymon <szymon@cs-lab.eu>
+Date: Sun, 29 Nov 2026 11:43:08 +0100
+Subject: [PATCH] Release 0.5: RESOLUTION option (tall 640x480 map by default,
+ 640x480 with bars, 640x400), Shell arguments as tool types, logging only with
+ DEBUGLOG
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01J7U35RbTdZNA7mgQWn2C5k
+---
+ common/CMakeLists.txt       |   2 +-
+ common/amiga_tooltypes.cpp  |  83 +++++++++++++++++++++--------
+ common/amiga_view.cpp       |  98 ++++++++++++++++++++++++++++++++++
+ common/video_amiga.cpp      | 101 ++++++++++++++++++++++++++++++++----
+ common/wwkeyboard_amiga.cpp |   8 +--
+ redalert/bugdlg.cpp         |   4 +-
+ redalert/conquer.cpp        |   2 +
+ redalert/display.cpp        |   4 ++
+ redalert/gscreen.cpp        |   8 +++
+ redalert/init.cpp           |   6 +++
+ redalert/scenario.cpp       |  12 +++++
+ redalert/sidebar.cpp        |   7 +++
+ redalert/startup.cpp        |  20 +++++--
+ tiberiandawn/bugdlg.cpp     |   4 +-
+ tiberiandawn/conquer.cpp    |   6 +++
+ tiberiandawn/display.cpp    |   2 +-
+ tiberiandawn/function.h     |  10 ++++
+ tiberiandawn/gscreen.cpp    |  10 +++-
+ tiberiandawn/init.cpp       |   6 +++
+ tiberiandawn/power.cpp      |   4 +-
+ tiberiandawn/scenario.cpp   |  12 +++++
+ tiberiandawn/sidebar.cpp    |  11 +++-
+ tiberiandawn/startup.cpp    |  23 +++++++-
+ 23 files changed, 390 insertions(+), 53 deletions(-)
+ create mode 100644 common/amiga_view.cpp
+
+diff --git a/common/CMakeLists.txt b/common/CMakeLists.txt
+index 96a43ad..95c5e7d 100644
+--- a/common/CMakeLists.txt
++++ b/common/CMakeLists.txt
+@@ -145,7 +145,7 @@ else()
+ endif()
+ 
+ if(AMIGA)
+-    list(APPEND COMMONV_SRC video_amiga.cpp wwkeyboard_amiga.cpp amiga_watchdog.cpp amiga_stack.cpp amiga_tooltypes.cpp report_amiga.cpp bugfiles_amiga.cpp)
++    list(APPEND COMMONV_SRC video_amiga.cpp wwkeyboard_amiga.cpp amiga_watchdog.cpp amiga_stack.cpp amiga_tooltypes.cpp amiga_view.cpp report_amiga.cpp bugfiles_amiga.cpp)
+ elseif(DDRAW)
+     list(APPEND COMMONV_SRC video_ddraw.cpp wwkeyboard_win32.cpp)
+     list(APPEND VANILLA_LIBS ddraw)
+diff --git a/common/amiga_tooltypes.cpp b/common/amiga_tooltypes.cpp
+index 106664f..8244223 100644
+--- a/common/amiga_tooltypes.cpp
++++ b/common/amiga_tooltypes.cpp
+@@ -1,5 +1,6 @@
+ // Tool Types of the program icon (Workbench or Shell start). Read once, in the main task, before main():
+ // the sound process has no program name of its own. Keys are case-insensitive; the value is returned as is.
++// A Shell start also takes the same options as arguments (KEY=VALUE, e.g. RESOLUTION=640x480); they win over the icon.
+ #include <cstring>
+ #include <exec/types.h>
+ #include <dos/dos.h>
+@@ -17,8 +18,9 @@ namespace
+ {
+ struct Loader
+ {
+-    char Keys[8][16];
+-    char Values[8][32];
++    enum { MAX = 16 };
++    char Keys[MAX][16];
++    char Values[MAX][32];
+     int Count;
+     Loader() : Count(0) {}
+     void Load()
+@@ -45,38 +47,61 @@ struct Loader
+         }
+         struct DiskObject* dobj = GetDiskObject((CONST_STRPTR)path);
+         if (dobj && dobj->do_ToolTypes) {
+-            for (char** tt = (char**)dobj->do_ToolTypes; *tt && Count < 8; tt++) {
+-                const char* s = *tt;
+-                if (s[0] == '(' || !std::strchr(s, '=')) {
+-                    continue; // "(SOUND=AHI)": switched off, only a hint
+-                }
+-                int k = 0;
+-                while (*s && *s != '=' && k < 15) {
+-                    char c = *s++;
+-                    Keys[Count][k++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+-                }
+-                Keys[Count][k] = 0;
+-                while (*s && *s != '=') {
+-                    s++;
+-                }
+-                if (*s == '=') {
+-                    s++;
+-                }
+-                std::strncpy(Values[Count], s, 31);
+-                Values[Count][31] = 0;
+-                Count++;
++            for (char** tt = (char**)dobj->do_ToolTypes; *tt; tt++) {
++                Add(*tt);
+             }
+         }
+         (void)dobj; // kept for the lifetime of the program
+     }
++    // One "KEY=VALUE" entry; a later entry with the same key replaces the earlier one.
++    void Add(const char* s)
++    {
++        if (s[0] == '(' || !s[0]) {
++            return; // "(SOUND=AHI)": switched off, only a hint
++        }
++        const bool flag = !std::strchr(s, '='); // "DEBUGLOG" alone means DEBUGLOG=ON
++        char key[16];
++        int k = 0;
++        while (*s && *s != '=' && k < 15) {
++            char c = *s++;
++            key[k++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
++        }
++        key[k] = 0;
++        while (*s && *s != '=') {
++            s++;
++        }
++        if (*s == '=') {
++            s++;
++        }
++        int i = 0;
++        while (i < Count && std::strcmp(Keys[i], key)) {
++            i++;
++        }
++        if (i == Count) {
++            if (Count >= MAX) {
++                return;
++            }
++            Count++;
++        }
++        std::strcpy(Keys[i], key);
++        std::strncpy(Values[i], flag ? "ON" : s, 31);
++        Values[i][31] = 0;
++    }
+ };
+ 
+ Loader TheLoader;
+ } // namespace
+ 
+-void Amiga_Load_ToolTypes()
++void Amiga_Load_ToolTypes(int argc, char** argv)
+ {
+     TheLoader.Load();
++    if (!_WBenchMsg) {
++        for (int i = 1; i < argc; i++) {
++            if (argv[i]) {
++                TheLoader.Add(argv[i]); // Shell: RESOLUTION=640x480 SOUND=AHI ...
++            }
++        }
++    }
+ }
+ 
+ const char* Amiga_ToolType(const char* key)
+@@ -88,3 +113,15 @@ const char* Amiga_ToolType(const char* key)
+     }
+     return nullptr;
+ }
++
++// Test option DEBUGLOG (Tool Type DEBUGLOG=ON or Shell argument DEBUGLOG): the input events and the profiler lines
++// every 50 frames go to RAM:cnc-log.txt. Off by default: a normal game writes nothing in its loops.
++bool Amiga_Debug_Log()
++{
++    static int cached = -1;
++    if (cached < 0) {
++        const char* t = Amiga_ToolType("DEBUGLOG");
++        cached = (t && !((t[0] == 'O' || t[0] == 'o') && (t[1] == 'F' || t[1] == 'f')) && t[0] != '0') ? 1 : 0;
++    }
++    return cached == 1;
++}
+diff --git a/common/amiga_view.cpp b/common/amiga_view.cpp
+new file mode 100644
+index 0000000..fbdb83c
+--- /dev/null
++++ b/common/amiga_view.cpp
+@@ -0,0 +1,98 @@
++// Tall map (default; option RESOLUTION=640x480MAP): the screen and the game pages are 640x480. In a mission the map and the
++// sidebar use all 480 lines; everything made for 640x400 (menus, movies, score screens, briefings) is drawn through
++// viewports of 640x400 in the middle of the pages (SeenBuff / HidPage attached 40 lines down), with black bars.
++// The game switches with Amiga_View_Menu() (before such a screen) and Amiga_View_Map() (before the map is drawn).
++#include "graphicsviewport.h"
++#include "ww_win.h"
++#include <cstdio>
++#include <cstring>
++#include <cctype>
++#include <exec/types.h>
++#include <graphics/modeid.h>
++#include <proto/graphics.h>
++
++extern GraphicBufferClass VisiblePage;
++extern GraphicBufferClass HiddenPage;
++extern GraphicViewPortClass SeenBuff;
++extern GraphicViewPortClass HidPage;
++extern int ScreenWidth;
++extern int ScreenHeight;
++
++extern const char* Amiga_ToolType(const char*);
++void Amiga_Video_Set_View_Offset(int y);
++
++enum
++{
++    MENU_HEIGHT = 400
++};
++
++static int Mode = 0; // 0: not set yet, 1: map (whole page), 2: menu (640x400 in the middle)
++
++// The tall map is the default: no RESOLUTION entry, or RESOLUTION=640x480MAP (also ...M, ...BIG). RESOLUTION=640x400 or
++// 640x480 (the 640x400 picture with black bars) switch it off, and so does a card without an 8-bit 640x480 mode.
++bool Amiga_Tall_Map()
++{
++    static int cached = -1;
++    if (cached < 0) {
++        bool want = true;
++        const char* t = Amiga_ToolType("RESOLUTION");
++        if (t) {
++            int w = 0, h = 0;
++            char rest[16] = {0};
++            int n = std::sscanf(t, "%d%*[xX*]%d%15s", &w, &h, rest);
++            want = n == 3 && w == 640 && h == 480
++                   && (std::toupper((unsigned char)rest[0]) == 'M' || std::toupper((unsigned char)rest[0]) == 'B');
++        }
++        cached = (want && BestModeID(BIDTAG_NominalWidth, 640, BIDTAG_NominalHeight, 480, BIDTAG_Depth, 8, TAG_DONE) != INVALID_ID) ? 1 : 0;
++    }
++    return cached == 1;
++}
++
++static int Menu_Offset()
++{
++    int off = (ScreenHeight - MENU_HEIGHT) / 2;
++    return off > 0 ? off : 0;
++}
++
++// Menus, movies, score screens: a 640x400 picture in the middle, black above and below.
++void Amiga_View_Menu()
++{
++    if (!Amiga_Tall_Map() || Mode == 2) {
++        return;
++    }
++    const int off = Menu_Offset();
++    SeenBuff.Attach(&VisiblePage, 0, 0, ScreenWidth, ScreenHeight);
++    HidPage.Attach(&HiddenPage, 0, 0, ScreenWidth, ScreenHeight);
++    if (off > 0) {
++        SeenBuff.Fill_Rect(0, 0, ScreenWidth - 1, off - 1, 0);
++        SeenBuff.Fill_Rect(0, ScreenHeight - off, ScreenWidth - 1, ScreenHeight - 1, 0);
++        HidPage.Fill_Rect(0, 0, ScreenWidth - 1, off - 1, 0);
++        HidPage.Fill_Rect(0, ScreenHeight - off, ScreenWidth - 1, ScreenHeight - 1, 0);
++    }
++    SeenBuff.Attach(&VisiblePage, 0, off, ScreenWidth, ScreenHeight - 2 * off);
++    HidPage.Attach(&HiddenPage, 0, off, ScreenWidth, ScreenHeight - 2 * off);
++    WindowList[0][WINDOWWIDTH] = ScreenWidth; // the screen window (WINDOW_MAIN) is the viewport
++    WindowList[0][WINDOWHEIGHT] = ScreenHeight - 2 * off;
++    Amiga_Video_Set_View_Offset(off);
++    Mode = 2;
++}
++
++// The map: the whole page. Returns true when the view changed (the caller redraws everything).
++bool Amiga_View_Map()
++{
++    if (!Amiga_Tall_Map() || Mode == 1) {
++        return false;
++    }
++    SeenBuff.Attach(&VisiblePage, 0, 0, ScreenWidth, ScreenHeight);
++    HidPage.Attach(&HiddenPage, 0, 0, ScreenWidth, ScreenHeight);
++    WindowList[0][WINDOWWIDTH] = ScreenWidth;
++    WindowList[0][WINDOWHEIGHT] = ScreenHeight;
++    Amiga_Video_Set_View_Offset(0);
++    Mode = 1;
++    return true;
++}
++
++bool Amiga_View_Is_Menu()
++{
++    return Mode == 2;
++}
+diff --git a/common/video_amiga.cpp b/common/video_amiga.cpp
+index a5e52c5..8a2a0e5 100644
+--- a/common/video_amiga.cpp
++++ b/common/video_amiga.cpp
+@@ -40,8 +40,11 @@ extern struct GfxBase* GfxBase;
+ static struct Screen* AmigaScreen = nullptr;
+ static struct Window* AmigaWindow = nullptr;
+ static UWORD* BlankPointer = nullptr;
+-static int ScreenW = 0;
++static int ScreenW = 0; // the game picture (640x400)
+ static int ScreenH = 0;
++static int OffX = 0; // where the game picture sits on the screen (RESOLUTION=640x480: 40 lines of black above and below)
++static int OffY = 0;
++static int ViewOffY = 0; // tall map (RESOLUTION=640x480MAP): menus are a 640x400 viewport this far down the page
+ static ULONG PaletteTable[2 + 256 * 3];
+ static unsigned char RawPalette[768];
+ 
+@@ -59,6 +62,46 @@ struct Window* Amiga_Get_Window()
+     return AmigaWindow;
+ }
+ 
++void Amiga_Mouse_Set(int x, int y);
++
++// Mouse position from an IntuiMessage: window coordinates, the game picture starts at OffX/OffY.
++void Amiga_Mouse_Set_Window(int x, int y)
++{
++    Amiga_Mouse_Set(x - OffX, y - OffY - ViewOffY);
++}
++
++// The game draws through a viewport y lines down the page (menus of the tall map): mouse in viewport coordinates.
++void Amiga_Video_Set_View_Offset(int y)
++{
++    MouseY += ViewOffY - y; // the pointer stays where it is on the screen
++    ViewOffY = y;
++    Amiga_Mouse_Set(MouseX, MouseY);
++}
++
++// Option RESOLUTION (Tool Type or Shell argument): the screen mode. With 640x480 the 640x400 game picture is centred
++// on the taller screen; anything else keeps the size the game asks for (640x480 for the tall map, the default).
++static void Screen_Size_For(int w, int h, int& sw, int& sh)
++{
++    sw = w;
++    sh = h;
++    extern const char* Amiga_ToolType(const char*);
++    const char* t = Amiga_ToolType("RESOLUTION");
++    if (!t) {
++        return;
++    }
++    int rw = 0, rh = 0;
++    if (std::sscanf(t, "%d%*[xX*]%d", &rw, &rh) != 2) {
++        rw = w; // RESOLUTION=480
++        if (std::sscanf(t, "%d", &rh) != 1) {
++            rh = h;
++        }
++    }
++    if (rw >= w && rh >= h && rw <= 1024 && rh <= 768) {
++        sw = rw;
++        sh = rh;
++    }
++}
++
+ void Amiga_Mouse_Set(int x, int y)
+ {
+     if (x < 0)
+@@ -67,8 +110,8 @@ void Amiga_Mouse_Set(int x, int y)
+         y = 0;
+     if (ScreenW && x >= ScreenW)
+         x = ScreenW - 1;
+-    if (ScreenH && y >= ScreenH)
+-        y = ScreenH - 1;
++    if (ScreenH && y >= ScreenH - 2 * ViewOffY)
++        y = ScreenH - 2 * ViewOffY - 1;
+     MouseX = x;
+     MouseY = y;
+ }
+@@ -104,9 +147,16 @@ bool Set_Video_Mode(int w, int h, int bits_per_pixel)
+     }
+ 
+     CyberGfxBase = OpenLibrary((CONST_STRPTR) "cybergraphics.library", 0);
++    int sw, sh;
++    Screen_Size_For(w, h, sw, sh);
+     ULONG id = INVALID_ID;
+     if (CyberGfxBase) {
+-        id = BestModeID(BIDTAG_NominalWidth, w, BIDTAG_NominalHeight, h, BIDTAG_Depth, 8, TAG_DONE);
++        id = BestModeID(BIDTAG_NominalWidth, sw, BIDTAG_NominalHeight, sh, BIDTAG_Depth, 8, TAG_DONE);
++        if (id == INVALID_ID && (sw != w || sh != h)) {
++            sw = w; // no such mode: the game size
++            sh = h;
++            id = BestModeID(BIDTAG_NominalWidth, sw, BIDTAG_NominalHeight, sh, BIDTAG_Depth, 8, TAG_DONE);
++        }
+     }
+     if (id == INVALID_ID) {
+         std::fprintf(stderr, "No %dx%d 8-bit RTG mode\n", w, h);
+@@ -115,9 +165,9 @@ bool Set_Video_Mode(int w, int h, int bits_per_pixel)
+ 
+     AmigaScreen = OpenScreenTags(NULL,
+                                  SA_Width,
+-                                 (ULONG)w,
++                                 (ULONG)sw,
+                                  SA_Height,
+-                                 (ULONG)h,
++                                 (ULONG)sh,
+                                  SA_Depth,
+                                  8UL,
+                                  SA_DisplayID,
+@@ -179,6 +229,25 @@ bool Set_Video_Mode(int w, int h, int bits_per_pixel)
+     }
+     ScreenW = w;
+     ScreenH = h;
++    OffX = ((AmigaWindow->Width - w) / 2) & ~15; // MOVE16 needs 16-byte aligned rows
++    OffY = (AmigaWindow->Height - h) / 2;
++    if (OffX < 0) {
++        OffX = 0;
++    }
++    if (OffY < 0) {
++        OffY = 0;
++    }
++    if (OffX || OffY) {
++        SetAPen(AmigaWindow->RPort, 0); // the border is pen 0 (black in the game palettes) and is never drawn again
++        RectFill(AmigaWindow->RPort, 0, 0, AmigaWindow->Width - 1, AmigaWindow->Height - 1);
++    }
++    {
++        FILE* lf = std::fopen("RAM:cnc-log.txt", "a");
++        if (lf) {
++            std::fprintf(lf, "screen %dx%d mode %08lx, game %dx%d at %d,%d\n", (int)AmigaWindow->Width, (int)AmigaWindow->Height, (unsigned long)id, w, h, OffX, OffY);
++            std::fclose(lf);
++        }
++    }
+     MouseX = w / 2;
+     MouseY = h / 2;
+     return true;
+@@ -494,9 +563,10 @@ public:
+         ULONG base = 0, bpr = 0;
+         APTR lock = LockBitMapTags(bm, LBMI_BASEADDRESS, (ULONG)&base, LBMI_BYTESPERROW, (ULONG)&bpr, TAG_DONE);
+         if (!lock) {
+-            WritePixelArray((APTR)Src, 0, 0, (UWORD)Width, AmigaWindow->RPort, 0, 0, (UWORD)Width, (UWORD)Height, RECTFMT_LUT8);
++            WritePixelArray((APTR)Src, 0, 0, (UWORD)Width, AmigaWindow->RPort, (UWORD)OffX, (UWORD)OffY, (UWORD)Width, (UWORD)Height, RECTFMT_LUT8);
+             return;
+         }
++        base += (ULONG)OffY * bpr + (ULONG)OffX;
+         static bool logged = false;
+         if (!logged) {
+             logged = true;
+@@ -543,7 +613,7 @@ public:
+         bool cursor = GameCursor.Data && GameCursor.W <= 64 && GameCursor.H <= 64 && !Get_Mouse_State();
+         if (cursor) {
+             cx = MouseX - GameCursor.HotX;
+-            cy = MouseY - GameCursor.HotY;
++            cy = MouseY + ViewOffY - GameCursor.HotY;
+             x0 = cx < 0 ? 0 : cx;
+             y0 = cy < 0 ? 0 : cy;
+             x1 = cx + GameCursor.W > Width ? Width : cx + GameCursor.W;
+@@ -684,11 +754,14 @@ static struct MsgPort* SleepPort = nullptr;
+ static struct timerequest* SleepReq = nullptr;
+ 
+ /* Precise sleep (UNIT_MICROHZ). Below ~100 us the request costs more than it saves: return. */
++static unsigned long long SleptUs = 0; /* requested sleep, for the DEBUGLOG line (time the CPU was free) */
++
+ void Amiga_Sleep_Us(unsigned us)
+ {
+     if (us < 100) {
+         return;
+     }
++    SleptUs += us;
+     if (!SleepReq) {
+         SleepPort = CreateMsgPort();
+         if (SleepPort) {
+@@ -779,11 +852,13 @@ unsigned long long Amiga_Millis64()
+ }
+ 
+ 
++bool Amiga_Debug_Log();
++
+ static void Check_Watch()
+ {
+     FrameNo++;
+     Amiga_Heartbeat++;
+-    if ((FrameNo % 50) == 1) {
++    if ((FrameNo % 50) == 1 && Amiga_Debug_Log()) {
+         FILE* hf = std::fopen("RAM:cnc-log.txt", "a");
+         if (hf) {
+             std::fprintf(hf, "frame %u polls %u\n", FrameNo, KbdPolls);
+@@ -906,11 +981,15 @@ void Video_Render_Frame()
+         unsigned long long t1 = Amiga_Prof_Now();
+         ProfRender += (t1 - t0);
+         Amiga_Prof_Acc[PROF_PRESENT] += (t1 - t0);
+-        if ((FrameNo % 50) == 0 && EFreq) {
++        if ((FrameNo % 50) == 0 && EFreq && Amiga_Debug_Log()) {
+             FILE* pf = std::fopen("RAM:cnc-log.txt", "a");
+             if (pf) {
+                 unsigned long long dt = ProfLast ? (t1 - ProfLast) : 0;
+-                std::fprintf(pf, "PROF 50 frames: render %lu us/frame, wall %lu ms (%lu fps)\n", (unsigned long)((ProfRender * 1000000ULL / EFreq) / 50), (unsigned long)(dt * 1000ULL / EFreq), dt ? (unsigned long)(50ULL * EFreq / dt) : 0UL);
++                extern int Frame; // game logic frame (TD and RA)
++                static int lastLogic = 0;
++                std::fprintf(pf, "PROF 50 frames: render %lu us/frame, wall %lu ms (%lu fps), logic %d ticks, slept %lu ms\n", (unsigned long)((ProfRender * 1000000ULL / EFreq) / 50), (unsigned long)(dt * 1000ULL / EFreq), dt ? (unsigned long)(50ULL * EFreq / dt) : 0UL, Frame - lastLogic, (unsigned long)(SleptUs / 1000ULL));
++                lastLogic = Frame;
++                SleptUs = 0;
+                 std::fclose(pf);
+             }
+             {
+diff --git a/common/wwkeyboard_amiga.cpp b/common/wwkeyboard_amiga.cpp
+index c73cbf4..48918d1 100644
+--- a/common/wwkeyboard_amiga.cpp
++++ b/common/wwkeyboard_amiga.cpp
+@@ -20,6 +20,8 @@
+ 
+ struct Window* Amiga_Get_Window();
+ void Amiga_Mouse_Set(int x, int y);
++void Amiga_Mouse_Set_Window(int x, int y);
++bool Amiga_Debug_Log();
+ void Amiga_Request_Frame_Dump();
+ extern unsigned KbdPolls;
+ unsigned Amiga_Frame_No();
+@@ -274,7 +276,7 @@ public:
+             WORD mx = msg->MouseX;
+             WORD my = msg->MouseY;
+             ReplyMsg((struct Message*)msg);
+-            {
++            if (Amiga_Debug_Log()) {
+                 FILE* ef = std::fopen("RAM:cnc-log.txt", "a");
+                 if (ef) {
+                     std::fprintf(ef, "event class %lx code %x poll %u\n", (unsigned long)cls, (unsigned)code, KbdPolls);
+@@ -291,10 +293,10 @@ public:
+                 }
+             } break;
+             case IDCMP_MOUSEMOVE:
+-                Amiga_Mouse_Set(mx, my);
++                Amiga_Mouse_Set_Window(mx, my);
+                 break;
+             case IDCMP_MOUSEBUTTONS: {
+-                Amiga_Mouse_Set(mx, my);
++                Amiga_Mouse_Set_Window(mx, my);
+                 int x, y;
+                 Get_Video_Mouse(x, y);
+                 unsigned short key = 0;
+diff --git a/redalert/bugdlg.cpp b/redalert/bugdlg.cpp
+index 3df313c..56a4776 100644
+--- a/redalert/bugdlg.cpp
++++ b/redalert/bugdlg.cpp
+@@ -7,9 +7,9 @@
+ #include "msgbox.h"
+ #include "edit.h"
+ #include "textbtn.h"
+-#define CNC_PORT_VERSION "0.4"
++#define CNC_PORT_VERSION "0.5"
+ // Shell `Version` command; the release number is bumped for every build given to users.
+-extern "C" const char amiga_version_tag[] __attribute__((used)) = "$VER: RedAlert " CNC_PORT_VERSION " (24.11.2026)";
++extern "C" const char amiga_version_tag[] __attribute__((used)) = "$VER: RedAlert " CNC_PORT_VERSION " (29.11.2026)";
+ #include "../common/report_amiga.h"
+ #include "common/framelimit.h"
+ #define BUGBOX_SET_FONT(flags) Fancy_Text_Print(TXT_NONE, 0, 0, nullptr, TBLACK, flags)
+diff --git a/redalert/conquer.cpp b/redalert/conquer.cpp
+index 9fbea51..2dd0d14 100644
+--- a/redalert/conquer.cpp
++++ b/redalert/conquer.cpp
+@@ -2365,6 +2365,8 @@ void Play_Movie(char const* name, ThemeType theme, bool clrscrn, bool immediate)
+         if (Amiga_No_Movies()) {
+             return; // no FMV player yet: PROGDIR:movies switches the movies on
+         }
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: movies are 640x400 in the middle
+     }
+ #endif
+ #ifdef REMASTER_BUILD
+diff --git a/redalert/display.cpp b/redalert/display.cpp
+index d328d82..2c278c1 100644
+--- a/redalert/display.cpp
++++ b/redalert/display.cpp
+@@ -553,7 +553,11 @@ void DisplayClass::Set_View_Dimensions(int x, int y, int width, int height)
+     // tabs at the top of the screen
+     //
+     if (height == -1) {
++#ifdef __amigaos__
++        TacLeptonHeight = Pixel_To_Lepton(ScreenHeight - y); // tall map: also while a 640x400 menu viewport is attached
++#else
+         TacLeptonHeight = Pixel_To_Lepton(SeenBuff.Get_Height() - y);
++#endif
+         // height = (SeenBuff.Get_Height()-y) / CELL_PIXEL_H;
+     } else {
+         TacLeptonHeight = height * CELL_LEPTON_H;
+diff --git a/redalert/gscreen.cpp b/redalert/gscreen.cpp
+index dc33ef2..1d27372 100644
+--- a/redalert/gscreen.cpp
++++ b/redalert/gscreen.cpp
+@@ -364,6 +364,14 @@ void GScreenClass::Remove_A_Button(GadgetClass& gadget)
+  *=============================================================================================*/
+ void GScreenClass::Render(void)
+ {
++#ifdef __amigaos__
++    {
++        extern bool Amiga_View_Map();
++        if (Amiga_View_Map()) {
++            Flag_To_Redraw(true); // tall map: back from a 640x400 menu, the whole screen is the map again
++        }
++    }
++#endif
+     // This is unnessasary surely?	ST - 10/16/96 2:30PM
+     // if (Buttons && Buttons->Is_List_To_Redraw()) {
+     //	IsToRedraw = true;
+diff --git a/redalert/init.cpp b/redalert/init.cpp
+index d5fc725..86285c7 100644
+--- a/redalert/init.cpp
++++ b/redalert/init.cpp
+@@ -430,6 +430,12 @@ bool Init_Game(int, char*[])
+  *=============================================================================================*/
+ bool Select_Game(bool fade)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: the menus are 640x400 in the middle
++    }
++#endif
+     //	Enums in Select_Game() must match order of buttons in Main_Menu().
+ #ifdef FIXIT_VERSION_3
+     enum
+diff --git a/redalert/scenario.cpp b/redalert/scenario.cpp
+index 3738c61..24e175e 100644
+--- a/redalert/scenario.cpp
++++ b/redalert/scenario.cpp
+@@ -864,6 +864,12 @@ void Clear_Scenario(void)
+  *=============================================================================================*/
+ void Do_Win(void)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: score screen, map selection and briefing are 640x400
++    }
++#endif
+     Map.Set_Default_Mouse(MOUSE_NORMAL);
+     Hide_Mouse();
+     Theme.Queue_Song(THEME_QUIET);
+@@ -1144,6 +1150,12 @@ void Do_Win(void)
+  *=============================================================================================*/
+ void Do_Lose(void)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: the lose screens are 640x400
++    }
++#endif
+     Map.Set_Default_Mouse(MOUSE_NORMAL);
+     Hide_Mouse();
+ 
+diff --git a/redalert/sidebar.cpp b/redalert/sidebar.cpp
+index 928dc0e..dd6db56 100644
+--- a/redalert/sidebar.cpp
++++ b/redalert/sidebar.cpp
+@@ -763,6 +763,13 @@ void SidebarClass::Draw_It(bool complete)
+                 SidebarMiddleShape, shape, SIDE_X * RESFACTOR, (8 + 80) * RESFACTOR, WINDOW_MAIN, SHAPE_WIN_REL);
+             CC_Draw_Shape(
+                 SidebarBottomShape, shape, SIDE_X * RESFACTOR, (8 + 80 + 50) * RESFACTOR, WINDOW_MAIN, SHAPE_WIN_REL);
++#ifdef __amigaos__
++            if (ScreenHeight > 200 * RESFACTOR) {
++                /* tall map: black below the sidebar art (the map is narrower while the sidebar is open) */
++                LogicPage->Fill_Rect(
++                    SIDE_X * RESFACTOR, 200 * RESFACTOR, SeenBuff.Get_Width() - 1, ScreenHeight - 1, BLACK);
++            }
++#endif
+ 
+             Repair.Draw_Me(true);
+             Upgrade.Draw_Me(true);
+diff --git a/redalert/startup.cpp b/redalert/startup.cpp
+index c891cc3..e14a391 100644
+--- a/redalert/startup.cpp
++++ b/redalert/startup.cpp
+@@ -285,8 +285,8 @@ int main(int argc, char* argv[])
+     UtfArgs args(argc, argv);
+ #ifdef __amigaos__
+     {
+-        extern void Amiga_Load_ToolTypes();
+-        Amiga_Load_ToolTypes();
++        extern void Amiga_Load_ToolTypes(int, char**);
++        Amiga_Load_ToolTypes(argc, argv);
+         FILE* lf = fopen("RAM:cnc-log.txt", "w");
+         if (lf) {
+             fprintf(lf, "main=%p\n", (void*)&main);
+@@ -355,6 +355,14 @@ int main(int argc, char* argv[])
+             ScreenWidth = 320;
+             ScreenHeight = 200;
+         }
++#endif
++#ifdef __amigaos__
++        {
++            extern bool Amiga_Tall_Map();
++            if (Amiga_Tall_Map() && ScreenWidth == 640) {
++                ScreenHeight = 480; // RESOLUTION=640x480MAP: the map uses the whole screen, menus stay 640x400
++            }
++        }
+ #endif
+         Set_Resfactor_Globals(RESFACTOR);
+ 
+@@ -444,7 +452,13 @@ int main(int argc, char* argv[])
+         SeenBuff.Attach(&VisiblePage, 0, 0, ScreenWidth, ScreenHeight);
+         HidPage.Attach(&HiddenPage, 0, 0, ScreenWidth, ScreenHeight);
+ 
+-        Options.Adjust_Variables_For_Resolution();
++        Options.Adjust_Variables_For_Resolution(); // Amiga tall map: the in-game options dialog is laid out for 640x480
++#ifdef __amigaos__
++        {
++            extern void Amiga_View_Menu();
++            Amiga_View_Menu(); // tall map: 640x400 in the middle until a mission is drawn
++        }
++#endif
+ 
+         /*
+         ** Install the memory error handler
+diff --git a/tiberiandawn/bugdlg.cpp b/tiberiandawn/bugdlg.cpp
+index 4108fd0..516d18c 100644
+--- a/tiberiandawn/bugdlg.cpp
++++ b/tiberiandawn/bugdlg.cpp
+@@ -4,9 +4,9 @@
+ // only stay in the drawer.
+ #ifdef __amigaos__
+ #include "function.h"
+-#define CNC_PORT_VERSION "0.4"
++#define CNC_PORT_VERSION "0.5"
+ // Shell `Version` command; the release number is bumped for every build given to users.
+-extern "C" const char amiga_version_tag[] __attribute__((used)) = "$VER: TiberianDawn " CNC_PORT_VERSION " (24.11.2026)";
++extern "C" const char amiga_version_tag[] __attribute__((used)) = "$VER: TiberianDawn " CNC_PORT_VERSION " (29.11.2026)";
+ #include "../common/report_amiga.h"
+ #include "common/framelimit.h"
+ #define BUGBOX_SET_FONT(flags) Fancy_Text_Print(TXT_NONE, 0, 0, TBLACK, TBLACK, flags)
+diff --git a/tiberiandawn/conquer.cpp b/tiberiandawn/conquer.cpp
+index 64c9c2c..013ff94 100644
+--- a/tiberiandawn/conquer.cpp
++++ b/tiberiandawn/conquer.cpp
+@@ -2143,6 +2143,12 @@ extern void Play_Movie_GlyphX(const char* movie_name, ThemeType theme);
+ 
+ void Play_Movie(char const* name, ThemeType theme, bool clrscrn)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: movies are 640x400 in the middle
++    }
++#endif
+ #ifdef __amigaos__
+     {
+         extern bool Amiga_No_Movies();
+diff --git a/tiberiandawn/display.cpp b/tiberiandawn/display.cpp
+index fe5a370..eea3cae 100644
+--- a/tiberiandawn/display.cpp
++++ b/tiberiandawn/display.cpp
+@@ -670,7 +670,7 @@ void DisplayClass::Set_View_Dimensions(int x, int y, int width, int height)
+     TacLeptonWidth = Pixel_To_Lepton(width);
+ 
+     if (height == -1) {
+-        height = SeenBuff.Get_Height() - y;
++        height = MAP_SCREEN_HEIGHT - y;
+     }
+     TacLeptonHeight = Pixel_To_Lepton(height);
+ 
+diff --git a/tiberiandawn/function.h b/tiberiandawn/function.h
+index d5df069..86a6f06 100644
+--- a/tiberiandawn/function.h
++++ b/tiberiandawn/function.h
+@@ -1013,6 +1013,16 @@ extern bool GameInFocus;
+ 
+ extern int ScreenWidth;
+ extern int ScreenHeight;
++/* Height of the screen the map and the sidebar are laid out for (Amiga: the whole page also while a 640x400 menu
++** viewport of the tall map is attached). */
++/* The sidebar and the power bar keep their 640x400 art; on the tall map (640x480) the rest below them is black. */
++#ifdef __amigaos__
++#define MAP_SCREEN_HEIGHT ScreenHeight
++#define SIDEBAR_SCREEN_HEIGHT (ScreenHeight > 400 ? 400 : ScreenHeight)
++#else
++#define MAP_SCREEN_HEIGHT SeenBuff.Get_Height()
++#define SIDEBAR_SCREEN_HEIGHT SeenBuff.Get_Height()
++#endif
+ extern void ModeX_Blit(GraphicBufferClass* source);
+ extern void Colour_Debug(int call_number);
+ 
+diff --git a/tiberiandawn/gscreen.cpp b/tiberiandawn/gscreen.cpp
+index c19d51b..414965a 100644
+--- a/tiberiandawn/gscreen.cpp
++++ b/tiberiandawn/gscreen.cpp
+@@ -368,6 +368,14 @@ void GScreenClass::Remove_A_Button(GadgetClass& gadget)
+  *=============================================================================================*/
+ void GScreenClass::Render(void)
+ {
++#ifdef __amigaos__
++    {
++        extern bool Amiga_View_Map();
++        if (Amiga_View_Map()) {
++            Flag_To_Redraw(true); // tall map: back from a 640x400 menu, the whole screen is the map again
++        }
++    }
++#endif
+     // if (Buttons && Buttons->Is_List_To_Redraw()) {
+     //	IsToRedraw = true;
+     //}
+@@ -494,7 +502,7 @@ void GScreenClass::Blit_Display(void)
+     {
+         extern void Amiga_Present_From(const void* pixels, int width, int height);
+         WWMouse->Draw_Mouse(&HidPage);
+-        Amiga_Present_From((const void*)HidPage.Get_Offset(), HidPage.Get_Width(), HidPage.Get_Height());
++        Amiga_Present_From(HiddenPage.Get_Buffer(), HiddenPage.Get_Width(), HiddenPage.Get_Height());
+     }
+ #else
+     WWMouse->Draw_Mouse(&HidPage);
+diff --git a/tiberiandawn/init.cpp b/tiberiandawn/init.cpp
+index 94c7efd..a448efc 100644
+--- a/tiberiandawn/init.cpp
++++ b/tiberiandawn/init.cpp
+@@ -700,6 +700,12 @@ extern int Com_Show_Fake_Scenario_Dialog(void);
+ 
+ bool Select_Game(bool fade)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: the menus are 640x400 in the middle
++    }
++#endif
+     enum
+     {
+         SEL_TIMEOUT = -1, // main menu timeout--go into attract mode
+diff --git a/tiberiandawn/power.cpp b/tiberiandawn/power.cpp
+index 5a5ecc2..2daf3c7 100644
+--- a/tiberiandawn/power.cpp
++++ b/tiberiandawn/power.cpp
+@@ -136,7 +136,7 @@ void PowerClass::One_Time(void)
+         PowY = Map.RadY + Map.RadHeight + (13 << factor);
+     }
+     PowWidth = 8 << factor;
+-    PowHeight = SeenBuff.Get_Height() - PowY;
++    PowHeight = SIDEBAR_SCREEN_HEIGHT - PowY;
+     PowLineSpace = 5 << factor;
+     PowLineWidth = PowWidth - 4;
+ 
+@@ -233,7 +233,7 @@ void PowerClass::Draw_It(bool complete)
+                 ** Set up the clip region for the filled section
+                 */
+                 WindowList[WINDOW_CUSTOM][WINDOWY] = bottom - power_height - 3;
+-                WindowList[WINDOW_CUSTOM][WINDOWHEIGHT] = SeenBuff.Get_Height() - WindowList[WINDOW_CUSTOM][WINDOWY];
++                WindowList[WINDOW_CUSTOM][WINDOWHEIGHT] = SIDEBAR_SCREEN_HEIGHT - WindowList[WINDOW_CUSTOM][WINDOWY];
+ 
+                 /*
+                 ** What color is the filled section?
+diff --git a/tiberiandawn/scenario.cpp b/tiberiandawn/scenario.cpp
+index 47f8b42..2fedcb2 100644
+--- a/tiberiandawn/scenario.cpp
++++ b/tiberiandawn/scenario.cpp
+@@ -403,6 +403,12 @@ void Clear_Scenario(void)
+  *=============================================================================================*/
+ void Do_Win(void)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: score screen, map selection and briefing are 640x400
++    }
++#endif
+     Map.Set_Default_Mouse(MOUSE_NORMAL);
+     Hide_Mouse();
+ 
+@@ -623,6 +629,12 @@ void Do_Win(void)
+  *=============================================================================================*/
+ void Do_Lose(void)
+ {
++#ifdef __amigaos__
++    {
++        extern void Amiga_View_Menu();
++        Amiga_View_Menu(); // tall map: the lose screens are 640x400
++    }
++#endif
+     Map.Set_Default_Mouse(MOUSE_NORMAL);
+     Hide_Mouse();
+ 
+diff --git a/tiberiandawn/sidebar.cpp b/tiberiandawn/sidebar.cpp
+index f76e29c..8dcf7e2 100644
+--- a/tiberiandawn/sidebar.cpp
++++ b/tiberiandawn/sidebar.cpp
+@@ -181,7 +181,7 @@ void SidebarClass::One_Time(void)
+     SideX = SeenBuff.Get_Width() - SideBarWidth;
+     SideY = Map.RadY + Map.RadHeight + 1;
+     SideWidth = SeenBuff.Get_Width() - SideX;
+-    SideHeight = SeenBuff.Get_Height() - SideY;
++    SideHeight = SIDEBAR_SCREEN_HEIGHT - SideY;
+     MaxVisible = 4;
+     ButtonHeight = 9 * factor;
+     TopHeight = ButtonHeight + (4 * factor);
+@@ -801,6 +801,13 @@ void SidebarClass::Draw_It(bool complete)
+                 LogicPage->Draw_Line(SideX, 157, SeenBuff.Get_Width() - 1, 157, 0);
+                 CC_Draw_Shape(SidebarShape1, 0, SideX, 158, WINDOW_MAIN, SHAPE_WIN_REL);
+                 CC_Draw_Shape(SidebarShape2, 0, SideX, 158 + 118, WINDOW_MAIN, SHAPE_WIN_REL);
++#ifdef __amigaos__
++                if (MAP_SCREEN_HEIGHT > SIDEBAR_SCREEN_HEIGHT) {
++                    /* tall map: black below the sidebar art (the map is narrower while the sidebar is open) */
++                    LogicPage->Fill_Rect(
++                        SideX, SIDEBAR_SCREEN_HEIGHT, SeenBuff.Get_Width() - 1, MAP_SCREEN_HEIGHT - 1, BLACK);
++                }
++#endif
+             }
+ 
+             //  Repair.Draw_Me(true);
+@@ -1015,7 +1022,7 @@ bool SidebarClass::Activate(int control)
+     int sidey = Map.RadY + Map.RadHeight;
+     int topheight = 13;
+     int sidewidth = SeenBuff.Get_Width() - sidex;
+-    int sideheight = SeenBuff.Get_Height() - sidey;
++    int sideheight = SIDEBAR_SCREEN_HEIGHT - sidey;
+ 
+     if (AllowAttract) {
+         return (old);
+diff --git a/tiberiandawn/startup.cpp b/tiberiandawn/startup.cpp
+index e24a615..17871aa 100644
+--- a/tiberiandawn/startup.cpp
++++ b/tiberiandawn/startup.cpp
+@@ -205,7 +205,7 @@ extern "C" unsigned long __stack;
+ int main(int argc, char** argv)
+ {
+ #ifdef __amigaos__
+-    { extern void Amiga_Load_ToolTypes(); Amiga_Load_ToolTypes(); }
++    { extern void Amiga_Load_ToolTypes(int, char**); Amiga_Load_ToolTypes(argc, argv); }
+     { FILE* lf = fopen("RAM:cnc-log.txt", "w"); if (lf) { fprintf(lf, "main=%p\n", (void*)&main); fprintf(lf, "%s stack %lu\n", amiga_version_tag, __stack); fclose(lf); } } Debug_String_File("RAM:cnc-debug.txt"); { extern void Amiga_Start_Watchdog(); Amiga_Start_Watchdog(); }
+ #endif
+     UtfArgs args(argc, argv);
+@@ -311,6 +311,14 @@ int main(int argc, char** argv)
+             ScreenHeight = 200;
+         }
+ #endif
++#ifdef __amigaos__
++        {
++            extern bool Amiga_Tall_Map();
++            if (Amiga_Tall_Map() && ScreenWidth == 640) {
++                ScreenHeight = 480; // RESOLUTION=640x480MAP: the map uses the whole screen, menus stay 640x400
++            }
++        }
++#endif
+ 
+ #if defined(_WIN32) && !defined(SDL_BUILD)
+         Create_Main_Window(ProgramInstance, ScreenWidth, ScreenHeight);
+@@ -420,17 +428,28 @@ int main(int argc, char** argv)
+         }
+ #endif
+ 
++#ifdef __amigaos__
++        SeenBuff.Attach(&VisiblePage, 0, 0, ScreenWidth, ScreenHeight);
++        HidPage.Attach(&HiddenPage, 0, 0, ScreenWidth, ScreenHeight);
++#else
+         SeenBuff.Attach(&VisiblePage, 0, 0, GBUFF_INIT_WIDTH, GBUFF_INIT_HEIGHT);
+         HidPage.Attach(&HiddenPage, 0, 0, GBUFF_INIT_WIDTH, GBUFF_INIT_HEIGHT);
++#endif
+ 
+         CCDebugString("C&C95 - Adjusting variables for resolution.\n");
+-        Options.Adjust_Variables_For_Resolution();
++        Options.Adjust_Variables_For_Resolution(); // Amiga tall map: the in-game options dialog is laid out for 640x480
+ 
+         CCDebugString("C&C95 - Setting palette.\n");
+         /////////Set_Palette(Palette);
+ 
+         WindowList[0][WINDOWWIDTH] = SeenBuff.Get_Width();
+         WindowList[0][WINDOWHEIGHT] = SeenBuff.Get_Height();
++#ifdef __amigaos__
++        {
++            extern void Amiga_View_Menu();
++            Amiga_View_Menu(); // tall map: 640x400 in the middle until a mission is drawn
++        }
++#endif
+ 
+         /*
+         ** Install the memory error handler
+-- 
+2.45.2.windows.1
+
