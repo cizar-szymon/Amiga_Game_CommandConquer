@@ -5,6 +5,10 @@ How to report a bug: the F10 key in the game (report window, needs a TCP/IP
 stack) or give the release number (Shell: Version TiberianDawn), your Amiga and card,
 and what you were doing.
 
+0.6  (10.12.2026)
+  - After a mission the countries on the map of territories are coloured in
+    about a second for each side (GDI, Nod).
+
 0.5  (29.11.2026)
   - The game opens a 640x480 screen with a taller map in a mission by default
     (more of the battlefield); menus, movies, briefings and scores are 640x400

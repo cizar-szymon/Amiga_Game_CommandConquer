@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Amiga release of one of the two games, number from VERSION:
+# The Amiga release of one of the two games, number from CNC_PORT_VERSION in the game's bugdlg.cpp (VERSION = the newest of the two):
 #   tools/make_release.sh td|ra [--no-full]
 #
 # td -> releases/amiga/      TiberianDawn/ (the public release), TiberianDawn.info (WARP drawer icon), TiberianDawn-<v>.zip
@@ -20,11 +20,13 @@ for a in "$@"; do
 	esac
 done
 case "$GAME" in
-	td) N=TiberianDawn; BIN=build/amiga/vanillatd; R=releases/amiga; DATA=data/td2; ICON=td.png; CROP="0 0 76 45" ;;
-	ra) N=RedAlert; BIN=build/amiga/vanillara; R=releases-ra/amiga; DATA=data/ra; ICON=ra.png; CROP="0 0 76 70" ;;
+	td) N=TiberianDawn; BIN=build/amiga/vanillatd; SRCDIR=tiberiandawn; R=releases/amiga; DATA=data/td2; ICON=td.png; CROP="0 0 76 45" ;;
+	ra) N=RedAlert; BIN=build/amiga/vanillara; SRCDIR=redalert; R=releases-ra/amiga; DATA=data/ra; ICON=ra.png; CROP="0 0 76 70" ;;
 	*) echo "game: td or ra" >&2; exit 1 ;;
 esac
-V=$(cat VERSION)
+# number of this game: CNC_PORT_VERSION in its bugdlg.cpp (the two games can have different releases)
+V=$(sed -n 's/^#define CNC_PORT_VERSION "\([0-9.]*\)".*/\1/p' vanilla-conquer/$SRCDIR/bugdlg.cpp)
+[ -n "$V" ] || { echo "no CNC_PORT_VERSION in vanilla-conquer/$SRCDIR/bugdlg.cpp" >&2; exit 1; }
 D=docs/release/amiga
 T=tools/release
 

@@ -3,9 +3,32 @@
 packages say the same things. Run from the project drawer:  python tools/release/gen_docs.py
 Texts for players describe the present behaviour only (no history of fixes), see PORTING_PLAN.md."""
 import os
+import re
 import sys
 
 VERSION = open(os.path.join(os.path.dirname(__file__), '..', '..', 'VERSION')).read().strip()
+ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
+
+
+def port_version(game_dir):
+    """Release number of one game: CNC_PORT_VERSION in its bugdlg.cpp (the same string as $VER of the program)."""
+    src = open(os.path.join(ROOT, 'vanilla-conquer', game_dir, 'bugdlg.cpp'), encoding='latin-1').read()
+    return re.search(r'#define CNC_PORT_VERSION "([0-9.]+)"', src).group(1)
+
+
+# Release notes newer than 0.5, per game (only the present behaviour, see PORTING_PLAN.md)
+NEW_PL = {
+    'TD': ('0.6  (10.12.2026)\n'
+           '  - Po misji panstwa na mapie wyboru terenu koloruja sie w okolo sekunde\n'
+           '    na strone (GDI, Nod).\n\n'),
+    'RA': '',
+}
+NEW_EN = {
+    'TD': ('0.6  (10.12.2026)\n'
+           '  - After a mission the countries on the map of territories are coloured in\n'
+           '    about a second for each side (GDI, Nod).\n\n'),
+    'RA': '',
+}
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'docs', 'release', 'amiga')
 
 GAMES = {
@@ -198,7 +221,7 @@ REL_PL = '''{title} na Amige - historia wydan
 Jak zglosic blad: klawisz F10 w grze (okno zgloszenia, wymaga stosu TCP/IP) albo
 numer wydania (Shell: Version {dir}), opis Amigi i karty oraz co sie robilo.
 
-{v}  (29.11.2026)
+{new_pl}0.5  (29.11.2026)
   - Gra otwiera domyslnie ekran 640x480 z wyzsza mapa w misji (widac wiecej
     pola bitwy); menu, filmy, odprawy i wyniki sa 640x400 na srodku ekranu.
   - Ustawienie RESOLUTION (Tool Type ikony albo argument w Shellu):
@@ -237,7 +260,7 @@ How to report a bug: the F10 key in the game (report window, needs a TCP/IP
 stack) or give the release number (Shell: Version {dir}), your Amiga and card,
 and what you were doing.
 
-{v}  (29.11.2026)
+{new_en}0.5  (29.11.2026)
   - The game opens a 640x480 screen with a taller map in a mission by default
     (more of the battlefield); menus, movies, briefings and scores are 640x400
     in the middle of the screen.
@@ -308,11 +331,11 @@ for key, g in GAMES.items():
     d = g['dir']
     game_one_pl = {'TD': 'kampanie GDI i Nod', 'RA': 'kampanie Aliantow i Sowietow'}[key]
     game_one_en = {'TD': 'GDI and Nod campaigns', 'RA': 'Allied and Soviet campaigns'}[key]
-    common = dict(title=g['title'], dir=d, v=VERSION, short=g['short'], game_one_pl=game_one_pl, game_one_en=game_one_en)
+    common = dict(title=g['title'], dir=d, v=port_version({'TD': 'tiberiandawn', 'RA': 'redalert'}[key]), short=g['short'], game_one_pl=game_one_pl, game_one_en=game_one_en)
     write(d + '.txt', PL.format(game=g['pl_game'], data=''.join('    ' + l + '\n' for l in g['data_pl'].split('\n')).rstrip('\n'), **common))
     write(d + '_en.txt', EN.format(game=g['en_game'], data=''.join('    ' + l + '\n' for l in g['data_en'].split('\n')).rstrip('\n'), **common))
-    write(d + '_release.txt', REL_PL.format(**common))
-    write(d + '_release_en.txt', REL_EN.format(**common))
+    write(d + '_release.txt', REL_PL.format(new_pl=NEW_PL[key], **common))
+    write(d + '_release_en.txt', REL_EN.format(new_en=NEW_EN[key], **common))
     write(d + '_Install.txt', INSTALL.format(**common))
     write(d + '_data_ReadMe.txt', README_DATA.format(data_en=g['data_en'], data_pl=g['data_pl']))
-print('docs for', ', '.join(g['dir'] for g in GAMES.values()), 'release', VERSION)
+print('docs for', ', '.join(g['dir'] + ' ' + port_version({'TD': 'tiberiandawn', 'RA': 'redalert'}[k]) for k, g in GAMES.items()))

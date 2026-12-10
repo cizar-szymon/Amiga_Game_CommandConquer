@@ -12,7 +12,7 @@ import argparse
 import os
 import zipfile
 
-EXECUTABLES = {"CommandConquer"}	# the programs: must get the Amiga's E bit (755)
+EXECUTABLES = {"TiberianDawn", "RedAlert", "CommandConquer"}	# the programs: must get the Amiga's E bit (755)
 
 
 def put(z, path, arcname):
